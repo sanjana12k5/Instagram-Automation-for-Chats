@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: linkplease_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: linkplease
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: linkplease_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: linkplease_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/linkplease
+      - REDIS_URL=redis://redis:6379/0
+      - API_KEY=c2FuamFuYV9rb25kcmFndW50YUBzcm1hcC5lZHUuaW4.2aa94619d65e96aa8603
+      - WEBHOOK_SECRET=c2FuamFuYV9rb25kcmFndW50YUBzcm1hcC5lZHUuaW4.2aa94619d65e96aa8603
+      - MOCK_API_BASE_URL=https://pseudogram-api.onrender.com
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    container_name: linkplease_worker
+    command: celery -A app.workers.celery_worker.celery_app worker --loglevel=info -c 4
+    volumes:
+      - .:/app
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/linkplease
+      - REDIS_URL=redis://redis:6379/0
+      - API_KEY=c2FuamFuYV9rb25kcmFndW50YUBzcm1hcC5lZHUuaW4.2aa94619d65e96aa8603
+      - WEBHOOK_SECRET=c2FuamFuYV9rb25kcmFndW50YUBzcm1hcC5lZHUuaW4.2aa94619d65e96aa8603
+      - MOCK_API_BASE_URL=https://pseudogram-api.onrender.com
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
